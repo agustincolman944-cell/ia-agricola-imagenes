@@ -1,0 +1,55 @@
+from flask import Flask, request, jsonify
+from flask_cors import CORS
+import tensorflow as tf
+import numpy as np
+from PIL import Image
+import io
+import os
+
+app = Flask(__name__)
+CORS(app)
+
+def load_model():
+    try:
+        model = tf.keras.models.load_model('.')  # Buscar modelo en esta carpeta
+        print("✅ Modelo cargado")
+        return model
+    except Exception as e:
+        print(f"❌ Error: {e}")
+        return None
+
+model = load_model()
+
+@app.route('/analyze', methods=['POST'])
+def analyze_image():
+    try:
+        if 'image' not in request.files:
+            return jsonify({'error': 'No image'}), 400
+        
+        image_file = request.files['image']
+        image = Image.open(image_file.stream)
+        image = image.resize((224, 224))
+        image_array = np.array(image) / 255.0
+        image_array = np.expand_dims(image_array, axis=0)
+        
+        prediction = model.predict(image_array)
+        confidence = float(np.max(prediction))
+        
+        classes = ['Sana', 'Mildiu', 'Royas', 'Oídio']
+        predicted_class = classes[np.argmax(prediction)]
+        
+        return jsonify({
+            'enfermedad': predicted_class,
+            'confianza': confidence,
+            'tratamiento': 'Consulta con especialista'
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/health', methods=['GET'])
+def health_check():
+    return jsonify({'status': 'OK'})
+
+if __name__ == '__main__':
+    app.run(debug=True)
